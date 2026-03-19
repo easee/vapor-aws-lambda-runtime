@@ -100,20 +100,38 @@ extension APIGateway.Response {
             headers[name] = values
         }
 
-        if let string = response.body.string {
+        let isBinaryContent = response.headers.contentType.map { contentType in
+            let type = contentType.type.lowercased()
+            let subType = contentType.subType.lowercased()
+            return type == "application" && (subType == "octet-stream" || subType == "protobuf" || subType == "grpc")
+                || type == "image"
+                || type == "audio"
+                || type == "video"
+        } ?? false
+
+        if var buffer = response.body.buffer {
+            let bytes = buffer.readBytes(length: buffer.readableBytes)!
+            if isBinaryContent || response.body.string == nil {
+                self = APIGateway.Response(
+                    statusCode: AWSLambdaEvents.HTTPResponseStatus(code: response.status.code),
+                    multiValueHeaders: headers,
+                    body: String(base64Encoding: bytes),
+                    isBase64Encoded: true
+                )
+            } else {
+                self = APIGateway.Response(
+                    statusCode: AWSLambdaEvents.HTTPResponseStatus(code: response.status.code),
+                    multiValueHeaders: headers,
+                    body: response.body.string ?? String(base64Encoding: bytes),
+                    isBase64Encoded: response.body.string == nil
+                )
+            }
+        } else if let string = response.body.string {
             self = APIGateway.Response(
                 statusCode: AWSLambdaEvents.HTTPResponseStatus(code: response.status.code),
                 multiValueHeaders: headers,
                 body: string,
                 isBase64Encoded: false
-            )
-        } else if var buffer = response.body.buffer {
-            let bytes = buffer.readBytes(length: buffer.readableBytes)!
-            self = APIGateway.Response(
-                statusCode: AWSLambdaEvents.HTTPResponseStatus(code: response.status.code),
-                multiValueHeaders: headers,
-                body: String(base64Encoding: bytes),
-                isBase64Encoded: true
             )
         } else {
             self = APIGateway.Response(

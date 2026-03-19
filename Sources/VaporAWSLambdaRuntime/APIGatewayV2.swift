@@ -102,20 +102,38 @@ extension APIGateway.V2.Response {
             }
         }
 
+        let isBinaryContent = response.headers.contentType.map { contentType in
+            let type = contentType.type.lowercased()
+            let subType = contentType.subType.lowercased()
+            return type == "application" && (subType == "octet-stream" || subType == "protobuf" || subType == "grpc")
+                || type == "image"
+                || type == "audio"
+                || type == "video"
+        } ?? false
+
         // Can we access the body right away?
-        if let string = response.body.string {
+        if let bytes = response.body.data {
+            if isBinaryContent || response.body.string == nil {
+                return context.eventLoop.makeSucceededFuture(.init(
+                    statusCode: AWSLambdaEvents.HTTPResponseStatus(code: response.status.code),
+                    headers: headers,
+                    body: String(base64Encoding: bytes),
+                    isBase64Encoded: true
+                ))
+            } else {
+                return context.eventLoop.makeSucceededFuture(.init(
+                    statusCode: AWSLambdaEvents.HTTPResponseStatus(code: response.status.code),
+                    headers: headers,
+                    body: response.body.string ?? String(base64Encoding: bytes),
+                    isBase64Encoded: response.body.string == nil
+                ))
+            }
+        } else if let string = response.body.string, !isBinaryContent {
             return context.eventLoop.makeSucceededFuture(.init(
                 statusCode: AWSLambdaEvents.HTTPResponseStatus(code: response.status.code),
                 headers: headers,
                 body: string,
                 isBase64Encoded: false
-            ))
-        } else if let bytes = response.body.data {
-            return context.eventLoop.makeSucceededFuture(.init(
-                statusCode: AWSLambdaEvents.HTTPResponseStatus(code: response.status.code),
-                headers: headers,
-                body: String(base64Encoding: bytes),
-                isBase64Encoded: true
             ))
         } else {
             // See if it is a stream and try to gather the data

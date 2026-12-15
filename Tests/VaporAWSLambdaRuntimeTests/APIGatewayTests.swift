@@ -4,6 +4,17 @@ import Vapor
 import XCTest
 
 final class APIGatewayTests: XCTestCase {
+    func testProtobufResponse() {
+        let body = Data([0x0A, 0x03, 0x00, 0xFF, 0x80])
+        let response = APIGateway.Response(response: Vapor.Response(
+            headers: HTTPHeaders([("Content-Type", "application/protobuf")]),
+            body: .init(data: body)
+        ))
+
+        XCTAssertEqual(response.isBase64Encoded, true)
+        XCTAssertEqual(response.body, body.base64EncodedString())
+    }
+
     func testCreateAPIGatewayResponse() {
         let body = #"{"hello": "world"}"#
         let vaporResponse = Vapor.Response(
